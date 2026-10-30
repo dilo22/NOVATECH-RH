@@ -1,5 +1,7 @@
 
 from fastapi import FastAPI, HTTPException
+from backend.app.api.explorateur import router as explorateur_router
+from backend.app.privacy import proteger_journal_acces
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from backend.app.api.salaries import router as salaries_router
@@ -14,6 +16,8 @@ from backend.app.api.formations import (
     router as formations_router,
 )
 
+proteger_journal_acces()
+
 app = FastAPI(
     title="NOVATECH RH API",
     description="Backend local de gestion et d'analyse RH",
@@ -22,6 +26,7 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 app.include_router(salaries_router)
+app.include_router(explorateur_router)
 app.include_router(fiches_router)
 app.include_router(statistiques_router)
 app.include_router(organisation_router)

@@ -28,37 +28,20 @@ from desktop.ui.organisation import Organisation
 from desktop.ui.formations import Formations
 from desktop.ui.assistant import AssistantIA
 
+from desktop.workers.fiches import FicheWorker
+from desktop.widgets.tableaux import creer_tableau, remplir_tableau
+from desktop.ui.fiche_salarie import FenetreFicheSalarie
+from desktop.ui.explorateur import Explorateur
+
 API_URL = "http://127.0.0.1:8000"
 
 
-class RechercheWorker(QThread):
-    resultat = Signal(dict)
-    erreur = Signal(str)
-
+class RechercheWorker(FicheWorker):
     def __init__(self, matricule: str, parent=None):
-        super().__init__(parent)
-        self.matricule = matricule
+        super().__init__(matricule, parent, detail=False)
 
-    def run(self):
-        url = f"{API_URL}/api/fiches/{quote(self.matricule, safe='')}"
-        try:
-            with urlopen(url, timeout=10) as response:
-                fiche = json.load(response)
-            if not isinstance(fiche, dict) or not isinstance(fiche.get("salarie"), dict):
-                self.erreur.emit("La fiche renvoyée par l'API est invalide.")
-                return
-            self.resultat.emit(fiche)
-        except HTTPError as exc:
-            if exc.code == 404:
-                self.erreur.emit("Salarié introuvable. Vérifiez le matricule.")
-            else:
-                self.erreur.emit(f"Erreur API : HTTP {exc.code}.")
-        except (URLError, TimeoutError):
-            self.erreur.emit("Connexion impossible : vérifiez que FastAPI est démarré.")
-        except (ValueError, UnicodeError):
-            self.erreur.emit("Réponse JSON invalide reçue depuis FastAPI.")
-        except Exception as exc:
-            self.erreur.emit(f"Erreur inattendue : {exc}")
+    def ouvrir(self, url):
+        return urlopen(url, timeout=10)
 
 
 class FenetrePrincipale(FermetureAvecWorkers, QMainWindow):
@@ -72,10 +55,13 @@ class FenetrePrincipale(FermetureAvecWorkers, QMainWindow):
         self.setMinimumSize(960, 620)
         self.worker = None
         self.page_ids = {}
+        self.fenetres_fiches = {}
+        self.matricule_affiche = None
         self.construire_interface()
         self.appliquer_style()
         self.statusBar().showMessage("NOVATECH RH  •  Application locale  •  Prêt")
         self.raccourci_recherche = QShortcut(QKeySequence("Ctrl+K"), self)
+        self.raccourci_recherche.setContext(Qt.ShortcutContext.ApplicationShortcut)
         self.raccourci_recherche.activated.connect(self.focus_recherche)
 
     def construire_interface(self):
@@ -169,6 +155,16 @@ class FenetrePrincipale(FermetureAvecWorkers, QMainWindow):
 
         # Les modules déjà développés restent inchangés.
         self.dashboard = Dashboard()
+        self.explorateur = Explorateur()
+        self.pages.addWidget(self.explorateur)
+        self.explorateur.retour_dashboard.connect(lambda: self.changer_page('dashboard'))
+        self.explorateur.ouvrir_salarie.connect(self.ouvrir_fiche)
+        self.explorateur.ouvrir_rubrique.connect(self.ouvrir_explorateur)
+        self.dashboard.explorer_demande.connect(self.ouvrir_explorateur)
+        self.dashboard.recherche.salarie_selectionne.connect(self.ouvrir_fiche)
+        for table in (self.table_affectations, self.table_competences, self.table_formations):
+            table.cellDoubleClicked.connect(self.ouvrir_fiche_affichee)
+        self.identite.setToolTip("Double-cliquez sur un tableau pour ouvrir la fiche détaillée.")
         self.page_organisation = Organisation()
         self.page_formations = Formations()
         self.page_assistant = AssistantIA()
@@ -194,19 +190,7 @@ class FenetrePrincipale(FermetureAvecWorkers, QMainWindow):
 
     @staticmethod
     def creer_tableau():
-        tableau = QTableWidget()
-        tableau.setAlternatingRowColors(True)
-        tableau.setShowGrid(False)
-        tableau.setWordWrap(False)
-        tableau.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        tableau.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        tableau.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        tableau.verticalHeader().setVisible(False)
-        tableau.verticalHeader().setDefaultSectionSize(38)
-        tableau.horizontalHeader().setMinimumHeight(42)
-        tableau.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        tableau.setSortingEnabled(False)
-        return tableau
+        return creer_tableau()
 
     def changer_page(self, page):
         if page not in self.page_ids:
@@ -218,9 +202,51 @@ class FenetrePrincipale(FermetureAvecWorkers, QMainWindow):
         self.statusBar().showMessage(f"NOVATECH RH  •  {page.capitalize()}")
 
     def focus_recherche(self):
-        self.changer_page("salaries")
-        self.champ_matricule.setFocus()
-        self.champ_matricule.selectAll()
+        if self.fermeture_en_cours():
+            return
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        self.changer_page("dashboard")
+        self.dashboard.recherche.champ.setFocus()
+        self.dashboard.recherche.champ.selectAll()
+
+    def ouvrir_explorateur(self, rubrique, filtres=None):
+        if self.fermeture_en_cours():
+            return
+        self.pages.setCurrentWidget(self.explorateur)
+        self.explorateur.ouvrir(rubrique, filtres)
+        self.statusBar().showMessage('NOVATECH RH — Explorateur')
+
+    def ouvrir_fiche_affichee(self, *args):
+        if self.matricule_affiche:
+            self.ouvrir_fiche(self.matricule_affiche)
+
+    def ouvrir_fiche(self, matricule):
+        import re
+        if self.fermeture_en_cours() or re.fullmatch(r"NV[0-9]{6}", matricule) is None:
+            return
+        fenetre = self.fenetres_fiches.get(matricule)
+        if fenetre is None:
+            fenetre = FenetreFicheSalarie(matricule, self)
+            self.fenetres_fiches[matricule] = fenetre
+            fenetre.destroyed.connect(lambda objet=None, m=matricule: self.fenetres_fiches.pop(m, None))
+        if not fenetre.fermeture_en_cours():
+            if fenetre.isMinimized():
+                fenetre.showNormal()
+            else:
+                fenetre.show()
+            fenetre.raise_()
+            fenetre.activateWindow()
+
+    def closeEvent(self, event):
+        self._fermeture_demandee = True
+        self.dashboard.recherche.timer.stop()
+        self.explorateur.timer.stop()
+        for fenetre in list(self.fenetres_fiches.values()):
+            fenetre.close()
+        super().closeEvent(event)
 
     def rechercher(self):
         if self.fermeture_en_cours():
@@ -272,6 +298,7 @@ class FenetrePrincipale(FermetureAvecWorkers, QMainWindow):
         if self.fermeture_en_cours():
             return
         salarie = fiche["salarie"]
+        self.matricule_affiche = salarie.get("matricule")
         self.identite.setText(
             f"{salarie.get('prenom', '')} {salarie.get('nom', '')}"
             f"  —  {salarie.get('matricule', '')}"
@@ -307,19 +334,7 @@ class FenetrePrincipale(FermetureAvecWorkers, QMainWindow):
 
     @staticmethod
     def remplir_tableau(tableau, donnees, colonnes):
-        tableau.setUpdatesEnabled(False)
-        try:
-            tableau.setRowCount(0)
-            tableau.setColumnCount(len(colonnes))
-            tableau.setHorizontalHeaderLabels([titre for _, titre in colonnes])
-            tableau.setRowCount(len(donnees))
-            for ligne, element in enumerate(donnees):
-                for colonne, (cle, _) in enumerate(colonnes):
-                    valeur = element.get(cle) if isinstance(element, dict) else None
-                    item = QTableWidgetItem("—" if valeur is None else str(valeur))
-                    tableau.setItem(ligne, colonne, item)
-        finally:
-            tableau.setUpdatesEnabled(True)
+        remplir_tableau(tableau, donnees, colonnes)
 
     def appliquer_style(self):
         appliquer_theme(self)

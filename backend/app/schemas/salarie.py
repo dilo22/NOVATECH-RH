@@ -21,3 +21,14 @@ class SalariesPage(BaseModel):
     taille: int
     pages: int
     resultats: list[SalarieResponse]
+
+
+class SuggestionSalarie(BaseModel):
+    matricule: str
+    nom: str
+    prenom: str
+
+
+class SuggestionsSalaries(BaseModel):
+    total: int
+    resultats: list[SuggestionSalarie]

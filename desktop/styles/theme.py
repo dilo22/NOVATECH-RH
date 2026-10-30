@@ -47,6 +47,9 @@ QPushButton:disabled, QPushButton#boutonPrincipal:disabled, QPushButton#boutonEn
 }
 QPushButton#boutonSuggestion { background: #EFF6FF; color: #1D4ED8; border-color: #DBEAFE; }
 QPushButton#boutonSuggestion:hover { background: #DBEAFE; }
+QPushButton#voirPlus { background: transparent; color: #2563EB; border: 1px solid transparent; padding: 4px 6px; }
+QPushButton#voirPlus:hover { background: #EFF6FF; }
+QPushButton#voirPlus:focus { border-color: #2563EB; }
 QLineEdit, QComboBox {
     background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px;
     padding: 10px 12px; selection-background-color: #2563EB;
@@ -107,6 +110,10 @@ QPushButton#sidebarButton:pressed { background: #1D4ED8; }
 QPushButton#sidebarButton:focus { border-color: #93C5FD; }
 QSplitter::handle { background: #E2E8F0; width: 1px; }
 QToolTip { background: #142238; color: #FFFFFF; border: none; padding: 6px; }
+QWidget#ficheGeneral, QWidget#ficheRubrique { background: #FFFFFF; }
+QListWidget#suggestionsSalaries { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px; }
+QListWidget#suggestionsSalaries::item:selected { background: #DBEAFE; color: #172033; }
+QListWidget#suggestionsSalaries::item:hover { background: #EFF6FF; }
 """
 
 
@@ -160,7 +167,7 @@ def appliquer_theme(racine):
     racine.setStyleSheet(QSS)
     for bouton in racine.findChildren(QPushButton):
         bouton.setCursor(Qt.CursorShape.PointingHandCursor)
-        bouton.setMinimumHeight(42)
+        bouton.setMinimumHeight(30 if bouton.objectName()=='voirPlus' else 42)
         bouton.setAccessibleName(bouton.text())
         texte = bouton.text().lower()
         action = next((a for a in ("actualiser", "rechercher", "nouveau", "envoyer")

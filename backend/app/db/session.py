@@ -1,43 +1,15 @@
 
-import os
 from pathlib import Path
 
-from dotenv import load_dotenv
 from sqlalchemy import create_engine
-from sqlalchemy.engine import URL
 from sqlalchemy.orm import sessionmaker
+from backend.app.db.configuration import charger_url_backend
 
 # Racine du projet NOVATECH-RH
 ROOT = Path(__file__).resolve().parents[3]
 
-# Charger la configuration locale
-load_dotenv(ROOT / ".env")
-
-required = [
-    "DB_HOST",
-    "DB_PORT",
-    "DB_NAME",
-    "DB_USER",
-    "DB_PASSWORD",
-]
-
-missing = [key for key in required if not os.getenv(key)]
-
-if missing:
-    raise RuntimeError(
-        "Variables de configuration manquantes : "
-        + ", ".join(missing)
-    )
-
-# URL PostgreSQL compatible avec psycopg 3
-DATABASE_URL = URL.create(
-    drivername="postgresql+psycopg",
-    username=os.getenv("DB_USER"),
-    password=os.getenv("DB_PASSWORD"),
-    host=os.getenv("DB_HOST"),
-    port=int(os.getenv("DB_PORT")),
-    database=os.getenv("DB_NAME"),
-)
+# Aucun repli vers les identifiants ETL privilégiés de .env.
+DATABASE_URL = charger_url_backend(ROOT / ".env.backend")
 
 # Moteur SQLAlchemy
 engine = create_engine(

@@ -28,6 +28,39 @@ def contient_reference_interne(question: str) -> bool:
     ))
 
 
+def valider_consultation_fiche(question: str) -> dict | None:
+    """Exactement une intention et un matricule, sans texte métier résiduel.
+
+    Ce parcours spécifique ne lève pas l'interdiction générale des références
+    internes : toute formulation individuelle non reconnue reste refusée.
+    """
+    # Vérifier le texte brut avant NFKD : des chiffres pleine chasse ou des
+    # exposants pourraient sinon être transformés en chiffres ASCII valides.
+    if len(re.findall(r"(?<!\w)nv[0-9]{6}(?!\w)", question, re.IGNORECASE)) != 1:
+        return None
+    texte = normaliser_formulation(question)
+    matricule = r"(?P<matricule>nv[0-9]{6})"
+    formulations = {
+        "fiche": (
+            rf"affiche la fiche (?:du salarie|de) {matricule}",
+            rf"donne(?:-moi| moi) les informations (?:du salarie|de) {matricule}",
+        ),
+        "competences": (rf"quelles sont les competences de {matricule}",),
+        "formations": (
+            rf"quelles formations a suivies {matricule}",
+            rf"quelles sont les formations suivies par {matricule}",
+        ),
+        "affectation": (rf"quelle est l'affectation actuelle de {matricule}",),
+    }
+    for intention, motifs in formulations.items():
+        for motif in motifs:
+            correspondance = re.fullmatch(motif, texte)
+            if correspondance:
+                return {"intention": intention,
+                        "matricule": correspondance["matricule"].upper()}
+    return None
+
+
 def est_formulation_generale_couverte(question: str) -> bool:
     """Autoriser les formulations pédagogiques complètes, sans suffixe libre.
 

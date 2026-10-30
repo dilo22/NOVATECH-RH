@@ -1,3 +1,4 @@
+from desktop.widgets.recherche_salaries import RechercheSalaries
 from desktop.styles.theme import appliquer_theme, set_chargement
 
 import json
@@ -89,6 +90,7 @@ class CarteStatistique(QFrame):
 
 
 class Dashboard(FermetureAvecWorkers, QWidget):
+    explorer_demande = Signal(str)
     def __init__(self, parent=None):
         super().__init__(parent)
 
@@ -145,6 +147,9 @@ class Dashboard(FermetureAvecWorkers, QWidget):
 
         layout.addLayout(entete)
 
+        self.recherche = RechercheSalaries(self)
+        layout.addWidget(self.recherche)
+
         # Six cartes statistiques
         grille = QGridLayout()
         grille.setSpacing(16)
@@ -162,6 +167,12 @@ class Dashboard(FermetureAvecWorkers, QWidget):
 
         for index, (cle, libelle) in enumerate(indicateurs):
             carte = CarteStatistique(libelle)
+            carte.voir_plus = QPushButton('Voir plus →')
+            carte.voir_plus.setObjectName('voirPlus')
+            carte.voir_plus.setAccessibleName('Voir plus : '+libelle)
+            rubrique = {'formations_suivies':'formations','competences_attribuees':'competences'}.get(cle,cle)
+            carte.voir_plus.clicked.connect(lambda checked=False, r=rubrique: self.explorer_demande.emit(r))
+            carte.layout().addWidget(carte.voir_plus, 0, Qt.AlignmentFlag.AlignLeft)
 
             ligne = index // 3
             colonne = index % 3

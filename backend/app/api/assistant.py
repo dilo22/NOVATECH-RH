@@ -16,10 +16,13 @@ from backend.app.services.assistant_departements import (
     executer_question_departements
 )
 from backend.app.services.validation_couverture_rh import (
+    valider_consultation_fiche,
     valider_couverture_question,
     est_formulation_generale_couverte,
     contient_reference_interne,
 )
+from backend.app.services.assistant_fiches import executer_consultation_fiche
+from backend.app.services.assistant_multicriteres import traiter_recherche_multicriteres
 router = APIRouter(
     prefix="/api/assistant",
     tags=["Assistant IA"]
@@ -172,6 +175,9 @@ def question_assistant(donnees: QuestionAssistant):
             detail="La question ne peut pas être vide."
         )
     try:
+        consultation = valider_consultation_fiche(question)
+        if consultation is not None:
+            return executer_consultation_fiche(**consultation)
         # Cette frontière précède TOUS les services de réponse SQL et Ollama.
         # Aucun échec de service ne déclenche un autre calcul ou une génération.
         couverture = valider_couverture_question(question)
@@ -188,8 +194,14 @@ def question_assistant(donnees: QuestionAssistant):
             reponse = services[couverture["service"]](couverture["question"])
             if reponse is not None:
                 return reponse
-        elif est_question_generale(question):
-            return poser_question(question)
+        else:
+            # Une recherche entièrement reconnue n'est jamais réinterprétée
+            # par un service historique moins précis ou par Ollama.
+            reponse_multicriteres = traiter_recherche_multicriteres(question)
+            if reponse_multicriteres is not None:
+                return reponse_multicriteres
+            if est_question_generale(question):
+                return poser_question(question)
 
         return {
             "modele": "Système RH",

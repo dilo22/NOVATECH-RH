@@ -11,46 +11,12 @@ from backend.app.services.fiche_salarie import (
 )
 
 
-class SalarieFiche(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    matricule: str
-    nom: str
-    prenom: str
-    date_embauche: date | None = None
-    statut_source: str | None = None
-
-
-class AffectationFiche(BaseModel):
-    id_affectation_source: str
-    code_site: str
-    code_departement: str
-    date_debut: date
-    date_fin: date | None = None
-    type_affectation: str | None = None
-
-
-class CompetenceFiche(BaseModel):
-    competence: str
-    niveau: int | None = None
-    validation: str | None = None
-    date_evaluation: date | None = None
-
-
-class FormationFiche(BaseModel):
-    formation: str
-    date_formation: date | None = None
-    date_expiration: date | None = None
-    resultat: str | None = None
-    organisme: str | None = None
-
-
-class FicheResponse(BaseModel):
-    salarie: SalarieFiche
-    affectations: list[AffectationFiche]
-    competences: list[CompetenceFiche]
-    formations: list[FormationFiche]
+from backend.app.schemas.fiche import (
+    SalarieFiche, AffectationFiche, CompetenceFiche, FormationFiche, FicheResponse,
+)
+from backend.app.schemas.fiche_detaillee import FicheDetaillee
+from backend.app.services.fiche_detaillee import obtenir_fiche_detaillee
+from sqlalchemy.exc import SQLAlchemyError
 
 
 router = APIRouter(
@@ -78,4 +44,18 @@ def consulter_fiche(
             detail="Salarie introuvable",
         )
 
+    return fiche
+
+
+@router.get("/{matricule}/detail", response_model=FicheDetaillee)
+def consulter_fiche_detaillee(matricule: str, db: Session = Depends(get_db)):
+    import re
+    if re.fullmatch(r"NV[0-9]{6}", matricule) is None:
+        raise HTTPException(status_code=422, detail="Matricule invalide")
+    try:
+        fiche = obtenir_fiche_detaillee(db, matricule)
+    except SQLAlchemyError as erreur:
+        raise HTTPException(status_code=503, detail="Fiche indisponible") from erreur
+    if fiche is None:
+        raise HTTPException(status_code=404, detail="Salarie introuvable")
     return fiche

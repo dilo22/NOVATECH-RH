@@ -4,9 +4,12 @@ from math import ceil
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.db.session import get_db
 from backend.app.models.salarie import Salarie
+from backend.app.schemas.salarie import SuggestionsSalaries
+from backend.app.services.recherche_salaries import chercher_suggestions
 from backend.app.schemas.salarie import (
     SalarieResponse,
     SalariesPage,
@@ -69,6 +72,18 @@ def lister_salaries(
             for s in salaries
         ],
     )
+
+
+@router.get("/suggestions", response_model=SuggestionsSalaries)
+def suggestions(
+    q: str = Query(default="", max_length=100),
+    limite: int = Query(default=15, ge=1, le=15),
+    db: Session = Depends(get_db),
+):
+    try:
+        return chercher_suggestions(db, q, limite)
+    except SQLAlchemyError as erreur:
+        raise HTTPException(status_code=503, detail="Recherche indisponible") from erreur
 
 
 @router.get("/{salarie_id}", response_model=SalarieResponse)
